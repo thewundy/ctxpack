@@ -11,6 +11,7 @@ TEST := tests/test_main.c
 PRACTICE_SRCS := practice/01_tree_render.c practice/02_glob_match.c practice/03_utf8_check.c practice/test_practice.c
 
 ifeq ($(OS),Windows_NT)
+    SHELL           := cmd.exe
     TARGET          := ctxpack.exe
     TEST_TARGET     := ctxpack_tests.exe
     TEST_RUN        := .\ctxpack_tests.exe
