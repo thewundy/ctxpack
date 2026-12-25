@@ -284,7 +284,8 @@ static void test_fixture_integration(void) {
     EXPECT(fs_walk(&cfg, &res, err, sizeof(err)));
     EXPECT(res.stats.files_binary == 1);
     EXPECT(res.stats.files_oversized == 1);
-    EXPECT(res.stats.files_non_utf8 >= 1);
+    /* Both legacy_gbk.c and raw_nonutf8.txt must be kept (transcoded or raw). */
+    EXPECT(res.stats.files_non_utf8 + res.stats.files_transcoded >= 2);
 
     CtxBuf out;
     buf_init(&out);
@@ -293,15 +294,20 @@ static void test_fixture_integration(void) {
     EXPECT(strstr(out.data, "````markdown") != NULL);
     /* UTF-8 Chinese source preserved with line numbers */
     EXPECT(strstr(out.data, "   1 | // \xE4\xB8\xAD\xE6\x96\x87\xE6\xB3\xA8\xE9\x87\x8A") != NULL);
-    /* Legacy GBK file NOT dropped */
+    /* Legacy GBK and non-UTF-8 files must NOT be dropped. */
     EXPECT(strstr(out.data, "sub/nested/legacy_gbk.c") != NULL);
+    EXPECT(strstr(out.data, "raw_nonutf8.txt") != NULL);
 #ifdef _WIN32
     if (GetACP() == 936) {
+        EXPECT(res.stats.files_transcoded >= 1);
+        EXPECT(res.stats.files_non_utf8 >= 1);
         EXPECT(strstr(out.data, "\xE4\xBD\xA0\xE5\xA5\xBD") != NULL);
+        EXPECT(strstr(out.data, "### `raw_nonutf8.txt` [non-UTF-8]") != NULL);
     }
-#endif
-    /* Undecodable non-UTF-8 file NOT dropped and tagged [non-UTF-8] */
+#else
+    EXPECT(res.stats.files_non_utf8 >= 2);
     EXPECT(strstr(out.data, "### `raw_nonutf8.txt` [non-UTF-8]") != NULL);
+#endif
     /* Root local_skip.txt kept, sub/local_skip.txt ignored by nested .gitignore */
     EXPECT(strstr(out.data, "root copy kept") != NULL);
     EXPECT(strstr(out.data, "skip me") == NULL);
@@ -352,6 +358,36 @@ static void test_fixture_integration(void) {
     buf_free(&out);
     fs_walk_free(&bres);
     config_free(&bcfg);
+
+    /* Direct formatter test for [non-UTF-8] tag independent of host ANSI code page. */
+    FsNode raw_node;
+    memset(&raw_node, 0, sizeof(raw_node));
+    raw_node.name = "raw.bin.txt";
+    raw_node.rel_path = "raw.bin.txt";
+    raw_node.content = "abc\n";
+    raw_node.size = 4;
+    raw_node.lines = 1;
+    raw_node.tokens = 1;
+    raw_node.encoding = ENC_NON_UTF8;
+    FsNode *raw_arr[1] = { &raw_node };
+    WalkResult mock_res;
+    memset(&mock_res, 0, sizeof(mock_res));
+    mock_res.root = &raw_node;
+    mock_res.files = raw_arr;
+    mock_res.file_count = 1;
+
+    CtxConfig mcfg;
+    config_init(&mcfg);
+    buf_init(&out);
+    EXPECT(fmt_build_output(&mcfg, &mock_res, &out));
+    EXPECT(strstr(out.data, "### `raw.bin.txt` [non-UTF-8]") != NULL);
+    buf_free(&out);
+    mcfg.format = FMT_XML;
+    buf_init(&out);
+    EXPECT(fmt_build_output(&mcfg, &mock_res, &out));
+    EXPECT(strstr(out.data, "encoding=\"non-utf8\"") != NULL);
+    buf_free(&out);
+    config_free(&mcfg);
 
     config_free(&cfg);
 
