@@ -1,0 +1,26 @@
+# Compiled binaries & object files
+ctxpack
+ctxpack.exe
+ctxpack_tests
+ctxpack_tests.exe
+practice_tests
+practice_tests.exe
+*.exe
+*.out
+*.o
+*.obj
+*.a
+*.lib
+*.pdb
+
+# Test fixtures & temporary packed outputs
+ctxpack_test_fixture/
+self_check.md
+context.md
+context.xml
+
+# Editor / OS artifacts
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

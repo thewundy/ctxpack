@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        cc: [gcc, clang]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install compiler (${{ matrix.cc }})
+        if: matrix.cc == 'clang'
+        run: sudo apt-get update && sudo apt-get install -y clang
+
+      - name: Build release binary
+        run: make CC=${{ matrix.cc }} release
+
+      - name: Build and run tests with ASan + UBSan
+        run: |
+          ${{ matrix.cc }} -std=c11 -Wall -Wextra -Werror -g -O1 \
+            -fsanitize=address,undefined -fno-omit-frame-pointer -Isrc \
+            src/buf.c src/cli.c src/glob.c src/text.c src/fs.c src/fmt.c src/stats.c src/clip.c \
+            tests/test_main.c -o ctxpack_tests_san
+          ./ctxpack_tests_san
+
+      - name: Smoke test CLI
+        run: |
+          ./ctxpack . --stats-only --no-color
+          ./ctxpack . --tree-only --ascii -q > /dev/null
+          ./ctxpack . -o /tmp/ctxpack_ci_out.md -q
+
+      - name: Compile-check standalone practice exercises
+        run: make CC=${{ matrix.cc }} practice-build
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build release binary (MinGW-w64)
+        shell: cmd
+        run: mingw32-make release
+
+      - name: Build and run unit/integration tests
+        shell: cmd
+        run: mingw32-make test
+
+      - name: Smoke test CLI
+        shell: cmd
+        run: |
+          ctxpack.exe --version
+          ctxpack.exe . --stats-only --no-color
+          ctxpack.exe . --tree-only --ascii -q > NUL
+
+      - name: Compile-check standalone practice exercises
+        shell: cmd
+        run: mingw32-make practice-build
+
+      - name: Upload Windows binary artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ctxpack-windows-x64
+          path: ctxpack.exe
